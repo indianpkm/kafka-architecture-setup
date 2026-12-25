@@ -1,11 +1,13 @@
 import { pool } from "../../config/database.js";
+import type { PoolClient } from "pg";
 
-// Adjust this import to your project's existing type location.
+import { outboxRepository } from "../outbox/outbox.repository.js";
+
 import type {
   Product,
   CreateProductInput,
   UpdateProductInput,
-} from "../products/product.types.js";
+} from "./product.types.js";
 
 export interface ProductPagination {
   page?: number;
@@ -92,11 +94,25 @@ function handleDatabaseError(error: unknown): never {
 }
 
 export const productRepository = {
-  // CREATE PRODUCT
+  // CREATE PRODUCT WITH OUTBOX TRANSACTION
   async create(input: CreateProductInput): Promise<Product> {
+    let client: PoolClient | undefined;
+
+    let product: Product;
+    let transactionStarted = false;
+
     try {
+      // 1. Get one dedicated PostgreSQL connection.
+      client = await pool.connect();
+
+      // 2. Start transaction.
+      await client.query("BEGIN");
+
+      transactionStarted = true;
+
+      // 3. Insert product into PostgreSQL.
       const query = `
-        INSERT INTO products (
+        INSERT INTO app.products (
           name,
           description,
           sku,
@@ -115,12 +131,39 @@ export const productRepository = {
         input.stock ?? 0,
       ];
 
-      const result = await pool.query<Product>(query, values);
+      const result = await client.query<Product>(query, values);
 
-      return result.rows[0];
+      product = result.rows[0];
+
+      // 4. Store corresponding event in the outbox table.
+      await outboxRepository.create(client, {
+        eventType: "PRODUCT_CREATED",
+        aggregateType: "product",
+        aggregateId: product.id,
+        payload: product,
+      });
+
+      // 5. Commit both database operations.
+      await client.query("COMMIT");
+
+      transactionStarted = false;
     } catch (error) {
+      // 6. Roll back if the transaction is still active.
+      if (client && transactionStarted) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error("Transaction rollback failed:", rollbackError);
+        }
+      }
+
       handleDatabaseError(error);
+    } finally {
+      // 7. Always release the connection back to the pool.
+      client?.release();
     }
+    
+    return product;
   },
 
   // FIND ALL PRODUCTS WITH PAGINATION

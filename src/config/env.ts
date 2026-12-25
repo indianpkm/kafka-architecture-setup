@@ -30,6 +30,11 @@ const envSchema = z.object({
 
   DB_PASSWORD: z.string().min(1),
 
+  // Kafka configuration
+  KAFKA_BROKERS: z.string().min(1).default("localhost:9092"),
+
+  KAFKA_CLIENT_ID: z.string().min(1).default("ecommerce-api"),
+
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
