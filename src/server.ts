@@ -4,9 +4,11 @@ import { env } from "./config/env.js";
 import { pool } from "./config/database.js";
 
 import {
-  connectProducer,
-  disconnectProducer,
-} from "./kafka/producer.js";
+  startProductConsumers,
+  stopProductConsumers,
+} from "./modules/products/consumers/product-consumers.js";
+
+import { disconnectProducer } from "./kafka/producer.js";
 
 import {
   startOutboxWorker,
@@ -16,7 +18,6 @@ import {
 import type { Server } from "node:http";
 
 let server: Server | undefined;
-let producerConnected = false;
 let isShuttingDown = false;
 
 async function startServer(): Promise<void> {
@@ -30,8 +31,13 @@ async function startServer(): Promise<void> {
       console.log(`Server running on http://localhost:${env.PORT}`);
     });
 
-    // 3. Start background outbox worker.
+    // 3. Start background Outbox worker.
     startOutboxWorker();
+
+    // 4. Start all product consumers.
+    void startProductConsumers().catch((error) => {
+      console.error("Product consumers startup failed:", error);
+    });
   } catch (error) {
     console.error("Application startup failed:", error);
 
@@ -56,28 +62,25 @@ async function shutdown(signal: string): Promise<void> {
   stopOutboxWorker();
 
   try {
-    // 2. Close HTTP server and wait for active requests.
+    // 2. Stop Kafka consumers.
+    await stopProductConsumers();
+
+    // 3. Close HTTP server and wait for active requests.
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server!.close((error) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve();
-          }
+          if (error) reject(error);
+          else resolve();
         });
       });
     }
 
     console.log("HTTP server closed");
 
-    // 3. Disconnect Kafka producer.
-    if (producerConnected) {
-      await disconnectProducer();
-      producerConnected = false;
-    }
+    // 4. Disconnect Kafka producer.
+    await disconnectProducer();
 
-    // 4. Close PostgreSQL pool.
+    // 5. Close PostgreSQL pool.
     await pool.end();
 
     console.log("Application shutdown completed");

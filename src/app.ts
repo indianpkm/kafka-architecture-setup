@@ -10,6 +10,11 @@ app.use(express.json());
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+// app.use((req, res, next) => {
+//   console.log(`[REQUEST] ${req.method} ${req.originalUrl}`);
+//   next();
+// });
+
 // 2. Health check
 app.get("/health", (req, res) => {
   res.status(200).json({

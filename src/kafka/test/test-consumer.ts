@@ -4,7 +4,7 @@ import {
   disconnectConsumer,
   startConsumer,
   subscribeToProductEvents,
-} from "../consumer.js";
+} from "./consumer.js";
 
 const run = async (): Promise<void> => {
   try {

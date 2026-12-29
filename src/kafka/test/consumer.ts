@@ -1,5 +1,5 @@
 import type { EachMessagePayload } from "kafkajs";
-import { kafka } from "../config/kafka.js";
+import { kafka } from "../../config/kafka.js";
 
 // 1. Create one reusable Kafka consumer.
 export const consumer = kafka.consumer({

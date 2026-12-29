@@ -1,0 +1,3 @@
+$env:NODE_OPTIONS="--trace-warnings --trace-uncaught" --> track issue
+Remove-Item Env:NODE_OPTIONS
+tsx watch src/server.ts --> like nodemon
